@@ -1,0 +1,2552 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Игра с самим собой</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@100;200;300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    /* ── TOKENS ── */
+    :root {
+      --bg:        #FAFAFA;
+      --bg-2:      #F3F3F3;
+      --card:      #FFFFFF;
+      --border:    #E4E4E4;
+      --border-2:  #EFEFEF;
+
+      --text:      #0D0D0D;
+      --text-2:    #555555;
+      --text-3:    #AAAAAA;
+
+      --pink:      #E8537A;
+      --pink-dim:  rgba(232, 83, 122, 0.12);
+      --pink-line: rgba(232, 83, 122, 0.25);
+      --pink-glow: rgba(232, 83, 122, 0.08);
+
+      --radius-sm: 6px;
+      --radius:    10px;
+      --radius-lg: 14px;
+      --radius-xl: 18px;
+
+      --border-w:  0.75px;
+      --nav-h:     64px;
+      --top-h:     52px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%; width: 100%;
+      background: var(--bg);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 200;
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      letter-spacing: -0.01em;
+    }
+
+    /* ── SHELL ── */
+    .shell {
+      max-width: 390px;
+      margin: 0 auto;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    /* ── TOP BAR ── */
+    .topbar {
+      height: var(--top-h);
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      border-bottom: var(--border-w) solid var(--border);
+    }
+    .topbar-left { display: flex; flex-direction: column; gap: 2px; }
+    .topbar-title {
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--text);
+      letter-spacing: 0.05em;
+    }
+    .topbar-sub {
+      font-size: 10px;
+      font-weight: 200;
+      color: var(--text-3);
+      letter-spacing: 0.08em;
+    }
+    .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .streak-tag {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 300;
+      color: var(--pink);
+      letter-spacing: 0.06em;
+      border: var(--border-w) solid var(--pink-line);
+      padding: 4px 9px;
+      border-radius: 20px;
+    }
+    .streak-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--pink);
+    }
+    .icon-btn {
+      width: 32px; height: 32px;
+      border-radius: var(--radius-sm);
+      border: var(--border-w) solid var(--border);
+      background: transparent;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      transition: border-color 180ms ease, background 180ms ease;
+    }
+    .icon-btn:hover { border-color: var(--pink); background: var(--pink-glow); }
+    .icon-btn svg { width: 14px; height: 14px; stroke: var(--text-2); }
+
+    /* ── SCROLL ── */
+    .scroll {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 16px 16px calc(var(--nav-h) + 16px);
+      scrollbar-width: none;
+    }
+    .scroll::-webkit-scrollbar { display: none; }
+
+    /* ── BOTTOM NAV ── */
+    .nav {
+      height: var(--nav-h);
+      background: var(--card);
+      border-top: var(--border-w) solid var(--border);
+      display: flex;
+      align-items: stretch;
+      flex-shrink: 0;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .nav-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      padding: 8px 4px;
+      transition: all 180ms ease;
+      position: relative;
+    }
+    .nav-item::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 50%;
+      transform: translateX(-50%);
+      width: 20px; height: 1.5px;
+      background: var(--pink);
+      border-radius: 0 0 2px 2px;
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+    .nav-item.active::before { opacity: 1; }
+    .nav-icon { width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; }
+    .nav-icon svg { width: 16px; height: 16px; stroke-width: 1.2; }
+    .nav-item:not(.active) .nav-icon svg { stroke: var(--text-3); }
+    .nav-item.active .nav-icon svg { stroke: var(--pink); }
+    .nav-label {
+      font-size: 9px;
+      font-weight: 300;
+      letter-spacing: 0.07em;
+      color: var(--text-3);
+    }
+    .nav-item.active .nav-label { color: var(--pink); font-weight: 400; }
+
+    /* ── SCREENS ── */
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* ── TYPE SCALE ── */
+    .h1 { font-size: 20px; font-weight: 300; letter-spacing: -0.03em; line-height: 1.2; }
+    .h2 { font-size: 14px; font-weight: 400; letter-spacing: -0.01em; }
+    .h3 { font-size: 9px; font-weight: 300; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); }
+    .body { font-size: 13px; font-weight: 200; line-height: 1.7; }
+    .small { font-size: 11px; font-weight: 200; line-height: 1.6; color: var(--text-2); }
+    .mono { font-size: 11px; font-weight: 100; color: var(--text-3); letter-spacing: 0.05em; }
+
+    /* ── CARD ── */
+    .card {
+      background: var(--card);
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 10px;
+    }
+    .card-flat {
+      background: var(--bg-2);
+      border: var(--border-w) solid var(--border-2);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    .card-pink {
+      background: var(--pink-glow);
+      border: var(--border-w) solid var(--pink-line);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 10px;
+    }
+
+    /* ── DIVIDER ── */
+    .line { height: var(--border-w); background: var(--border); margin: 14px 0; }
+    .line-pink { height: var(--border-w); background: var(--pink-line); margin: 14px 0; }
+    .mb-2 { margin-bottom: 8px; }
+    .mb-3 { margin-bottom: 14px; }
+    .mt-2 { margin-top: 8px; }
+    .mt-3 { margin-top: 14px; }
+    .gap-2 { gap: 8px; }
+    .flex { display: flex; }
+    .flex-col { display: flex; flex-direction: column; }
+    .items-center { align-items: center; }
+    .justify-between { justify-content: space-between; }
+    .w-full { width: 100%; }
+    .text-center { text-align: center; }
+
+    /* ── BUTTON ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 11px 18px;
+      border-radius: var(--radius);
+      border: var(--border-w) solid var(--border);
+      cursor: pointer;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 300;
+      letter-spacing: 0.06em;
+      transition: all 180ms ease;
+      width: 100%;
+      background: transparent;
+      color: var(--text);
+    }
+    .btn:hover { border-color: var(--pink); color: var(--pink); background: var(--pink-glow); }
+    .btn-pink {
+      background: var(--pink);
+      color: white;
+      border-color: var(--pink);
+      font-weight: 400;
+    }
+    .btn-pink:hover { background: #D4436A; border-color: #D4436A; color: white; }
+    .btn-sm { padding: 7px 12px; font-size: 10px; width: auto; }
+
+    /* ── TAG / BADGE ── */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 9px;
+      font-weight: 300;
+      letter-spacing: 0.07em;
+      border: var(--border-w) solid var(--border);
+      color: var(--text-2);
+    }
+    .tag-pink { border-color: var(--pink-line); color: var(--pink); background: var(--pink-glow); }
+    .tag-dark { border-color: var(--text); color: var(--text); background: transparent; font-weight: 400; }
+
+    /* ────────────────────────────────
+       SCREEN 1 — СЕГОДНЯ
+    ──────────────────────────────── */
+    .greeting { margin-bottom: 18px; }
+    .greeting-sup { font-size: 10px; font-weight: 200; color: var(--text-3); letter-spacing: 0.1em; margin-bottom: 4px; }
+
+    /* Mood picker */
+    .mood-row {
+      display: flex;
+      gap: 8px;
+    }
+    .mood-dot {
+      flex: 1;
+      aspect-ratio: 1;
+      border-radius: var(--radius-sm);
+      border: var(--border-w) solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 180ms ease;
+    }
+    .mood-dot svg { width: 22px; height: 22px; transition: stroke 180ms ease; }
+    .mood-dot svg circle, .mood-dot svg path, .mood-dot svg line { stroke: var(--text-3); transition: stroke 180ms ease, fill 180ms ease; }
+    .mood-dot svg circle[fill="currentColor"] { fill: var(--text-3) !important; stroke: none; }
+    .mood-dot:hover { border-color: var(--pink-line); background: var(--pink-glow); }
+    .mood-dot:hover svg circle, .mood-dot:hover svg path, .mood-dot:hover svg line { stroke: var(--pink); }
+    .mood-dot:hover svg circle[fill="currentColor"] { fill: var(--pink) !important; }
+    .mood-dot.active { border-color: var(--pink); background: var(--pink-dim); }
+    .mood-dot.active svg circle, .mood-dot.active svg path, .mood-dot.active svg line { stroke: var(--pink); }
+    .mood-dot.active svg circle[fill="currentColor"] { fill: var(--pink) !important; }
+
+    /* Mini stats */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .stat-box {
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 10px;
+      text-align: center;
+      background: var(--card);
+    }
+    .stat-val { font-size: 22px; font-weight: 300; color: var(--text); display: block; letter-spacing: -0.04em; }
+    .stat-label { font-size: 9px; font-weight: 200; color: var(--text-3); letter-spacing: 0.06em; margin-top: 3px; line-height: 1.4; }
+
+    /* Practice row */
+    .practice-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius-lg);
+      cursor: pointer;
+      transition: all 180ms ease;
+      margin-bottom: 8px;
+      background: var(--card);
+    }
+    .practice-row:hover { border-color: var(--pink-line); background: var(--pink-glow); }
+    .p-ico {
+      width: 36px; height: 36px;
+      border-radius: var(--radius-sm);
+      border: var(--border-w) solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .p-ico svg { width: 16px; height: 16px; stroke: var(--text-2); stroke-width: 1.2; }
+    .practice-row:hover .p-ico { border-color: var(--pink-line); }
+    .practice-row:hover .p-ico svg { stroke: var(--pink); }
+
+    /* Thought entry */
+    .thought-row {
+      padding: 12px 0;
+      border-bottom: var(--border-w) solid var(--border-2);
+      cursor: pointer;
+    }
+    .thought-row:last-child { border-bottom: none; }
+    .thought-row:hover .thought-text { color: var(--text); }
+
+    /* ────────────────────────────────
+       SCREEN 2 — ТРЕВОЖНОЕ ВРЕМЯ
+    ──────────────────────────────── */
+    .timer-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 0 20px;
+    }
+    .timer-ring { width: 130px; height: 130px; position: relative; margin-bottom: 16px; }
+    .timer-ring svg { transform: rotate(-90deg); }
+    .timer-track { stroke: var(--border); stroke-width: 1; fill: none; }
+    .timer-prog  { stroke: var(--pink); stroke-width: 1; fill: none; stroke-linecap: round;
+                   stroke-dasharray: 376; stroke-dashoffset: 376; transition: stroke-dashoffset 1s linear; }
+    .timer-center {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .timer-time { font-size: 28px; font-weight: 200; letter-spacing: -0.04em; }
+    .timer-sub  { font-size: 9px; font-weight: 100; color: var(--text-3); letter-spacing: 0.1em; margin-top: 2px; }
+
+    .worry-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: var(--border-w) solid var(--border-2);
+    }
+    .worry-item:last-child { border-bottom: none; }
+    .w-line {
+      width: 1px;
+      height: 14px;
+      background: var(--text-3);
+      margin-top: 3px;
+      flex-shrink: 0;
+    }
+    .w-line-pink { background: var(--pink); }
+
+    /* Streak week */
+    .week-row { display: flex; gap: 5px; }
+    .week-day {
+      flex: 1; height: 28px;
+      border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; font-weight: 300; letter-spacing: 0.06em;
+      border: var(--border-w) solid var(--border);
+      color: var(--text-3);
+      transition: all 180ms ease;
+    }
+    .week-day.done { background: var(--text); color: white; border-color: var(--text); font-weight: 400; }
+    .week-day.today { background: var(--pink); color: white; border-color: var(--pink); font-weight: 400; }
+
+    /* Input */
+    .field {
+      width: 100%;
+      background: var(--bg-2);
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 200;
+      color: var(--text);
+      resize: none;
+      outline: none;
+      transition: border-color 180ms ease;
+      line-height: 1.6;
+    }
+    .field:focus { border-color: var(--pink); }
+    .field::placeholder { color: var(--text-3); }
+
+    /* ────────────────────────────────
+       SCREEN 3 — МЫСЛИ
+    ──────────────────────────────── */
+    .progress-steps {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 14px;
+    }
+    .step-bar { flex: 1; height: 1px; background: var(--border); transition: background 300ms; }
+    .step-bar.done { background: var(--text); }
+    .step-bar.active { background: var(--pink); }
+
+    .abc-block {
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 8px;
+      background: var(--card);
+    }
+    .abc-block:focus-within { border-color: var(--pink-line); }
+    .abc-letter {
+      font-size: 10px; font-weight: 400; letter-spacing: 0.1em;
+      color: var(--pink);
+      margin-bottom: 4px;
+    }
+    .abc-question { font-size: 12px; font-weight: 300; margin-bottom: 8px; }
+
+    .emotion-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 10px;
+      font-weight: 300;
+      border: var(--border-w) solid var(--border);
+      color: var(--text-2);
+      cursor: pointer;
+      letter-spacing: 0.04em;
+      transition: all 150ms ease;
+    }
+    .emotion-pill:hover, .emotion-pill.active { border-color: var(--pink); color: var(--pink); background: var(--pink-glow); }
+
+    .flex-level {
+      background: linear-gradient(90deg, var(--pink-dim) 0%, transparent 100%);
+      border: var(--border-w) solid var(--pink-line);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+    .xp-track { height: 1px; background: var(--border); border-radius: 1px; }
+    .xp-fill  { height: 1px; background: var(--pink); border-radius: 1px; transition: width 1s ease; }
+
+    /* ────────────────────────────────
+       SCREEN 4 — ПРАКТИКИ
+    ──────────────────────────────── */
+    .practices-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .pcard {
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 14px;
+      cursor: pointer;
+      transition: all 180ms ease;
+      background: var(--card);
+    }
+    .pcard:hover { border-color: var(--pink-line); background: var(--pink-glow); }
+    .pcard.wide { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+    .pcard-ico {
+      width: 32px; height: 32px;
+      border-radius: var(--radius-sm);
+      border: var(--border-w) solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 10px;
+    }
+    .pcard.wide .pcard-ico { margin: 0; flex-shrink: 0; }
+    .pcard-ico svg { width: 14px; height: 14px; stroke: var(--text-3); stroke-width: 1.2; }
+    .pcard:hover .pcard-ico svg { stroke: var(--pink); }
+    .pcard:hover .pcard-ico { border-color: var(--pink-line); }
+    .pcard-name { font-size: 12px; font-weight: 300; margin-bottom: 3px; }
+    .pcard-sub  { font-size: 10px; font-weight: 200; color: var(--text-3); letter-spacing: 0.03em; }
+
+    /* Breathing */
+    .breath-ring {
+      width: 110px; height: 110px;
+      border-radius: 50%;
+      border: 1px solid var(--pink-line);
+      margin: 0 auto;
+      display: flex; align-items: center; justify-content: center;
+      animation: breathe 8s ease-in-out infinite;
+      position: relative;
+    }
+    .breath-ring::before {
+      content: '';
+      position: absolute;
+      inset: 12px;
+      border-radius: 50%;
+      border: var(--border-w) solid var(--pink);
+      animation: breathe-inner 8s ease-in-out infinite;
+    }
+    @keyframes breathe {
+      0%,100% { transform: scale(1); }
+      25%,50%  { transform: scale(1.2); }
+    }
+    @keyframes breathe-inner {
+      0%,100% { transform: scale(1); opacity: 0.4; }
+      25%,50%  { transform: scale(1.1); opacity: 1; }
+    }
+
+    /* ────────────────────────────────
+       SCREEN 5 — ПРОГРЕСС
+    ──────────────────────────────── */
+    .level-strip {
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      margin-bottom: 10px;
+      background: var(--card);
+      position: relative;
+      overflow: hidden;
+    }
+    .level-strip::after {
+      content: '04';
+      position: absolute;
+      right: 16px; top: 50%;
+      transform: translateY(-50%);
+      font-size: 60px;
+      font-weight: 100;
+      color: var(--border);
+      letter-spacing: -0.05em;
+      pointer-events: none;
+      line-height: 1;
+    }
+    .level-label { font-size: 9px; font-weight: 200; color: var(--text-3); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 4px; }
+    .level-name-big { font-size: 18px; font-weight: 200; letter-spacing: -0.03em; margin-bottom: 4px; }
+    .level-sub-text { font-size: 11px; font-weight: 200; color: var(--text-2); margin-bottom: 14px; }
+
+    /* Bar chart */
+    .chart-wrap { display: flex; align-items: flex-end; gap: 5px; height: 72px; }
+    .chart-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 5px; }
+    .chart-bar { width: 100%; border-radius: 2px 2px 0 0; min-height: 4px; }
+    .chart-day { font-size: 9px; font-weight: 200; color: var(--text-3); letter-spacing: 0.04em; }
+    .chart-axis { border-top: var(--border-w) solid var(--border); margin-top: 0; }
+
+    /* Stats grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .stat-cell {
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      background: var(--card);
+    }
+    .stat-cell-val { font-size: 26px; font-weight: 200; letter-spacing: -0.04em; display: block; }
+    .stat-cell-label { font-size: 9px; font-weight: 200; color: var(--text-3); letter-spacing: 0.06em; margin-top: 2px; }
+
+    /* Insight */
+    .insight-strip {
+      border: var(--border-w) solid var(--pink-line);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 10px;
+      background: var(--pink-glow);
+    }
+    .insight-label { font-size: 9px; font-weight: 300; color: var(--pink); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 8px; }
+
+    /* ── OVERLAY / SHEET ── */
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.4);
+      z-index: 100;
+      display: flex;
+      align-items: flex-end;
+      opacity: 0; pointer-events: none;
+      transition: opacity 220ms ease;
+    }
+    .overlay.open { opacity: 1; pointer-events: all; }
+    .sheet {
+      background: var(--card);
+      border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+      border-top: var(--border-w) solid var(--border);
+      padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+      width: 100%;
+      transform: translateY(30px);
+      transition: transform 280ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .overlay.open .sheet { transform: translateY(0); }
+    .sheet-handle { width: 32px; height: 1px; background: var(--border); margin: 0 auto 18px; }
+
+    /* ── TAB SWITCHER ── */
+    .tab-row { display: flex; border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); overflow: hidden; margin-bottom: 14px; }
+    .tab-btn {
+      flex: 1; padding: 8px; font-family: 'JetBrains Mono', monospace;
+      font-size: 10px; font-weight: 300; letter-spacing: 0.06em;
+      border: none; background: transparent; cursor: pointer;
+      color: var(--text-3); transition: all 180ms ease;
+    }
+    .tab-btn.active { background: var(--text); color: white; font-weight: 400; }
+
+    /* ── ONBOARDING ── */
+    .onboarding {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 300;
+      display: flex;
+      flex-direction: column;
+      max-width: 390px;
+      margin: 0 auto;
+      transition: opacity 300ms ease, transform 300ms ease;
+    }
+    .onboarding.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(20px);
+    }
+
+    /* progress dots */
+    .ob-dots {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      padding: 16px 0 0;
+      flex-shrink: 0;
+    }
+    .ob-dot {
+      width: 16px; height: 1px;
+      background: var(--border);
+      border-radius: 1px;
+      transition: all 300ms ease;
+    }
+    .ob-dot.active { background: var(--pink); width: 28px; }
+    .ob-dot.done   { background: var(--text-3); }
+
+    /* main content area */
+    .ob-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0 28px;
+      overflow: hidden;
+    }
+    .ob-step {
+      display: none;
+      flex-direction: column;
+      gap: 0;
+      animation: ob-in 350ms cubic-bezier(0.4,0,0.2,1) forwards;
+    }
+    .ob-step.active { display: flex; }
+    @keyframes ob-in {
+      from { opacity: 0; transform: translateX(24px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .ob-icon {
+      width: 52px; height: 52px;
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius-lg);
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 28px;
+    }
+    .ob-icon svg { width: 22px; height: 22px; stroke: var(--text-2); stroke-width: 1.2; }
+    .ob-sup {
+      font-size: 9px; font-weight: 300; letter-spacing: 0.15em;
+      text-transform: uppercase; color: var(--pink);
+      margin-bottom: 10px;
+    }
+    .ob-title {
+      font-size: 26px; font-weight: 100; letter-spacing: -0.04em;
+      line-height: 1.15; color: var(--text);
+      margin-bottom: 16px;
+    }
+    .ob-title em { font-style: normal; font-weight: 300; color: var(--pink); }
+    .ob-text {
+      font-size: 13px; font-weight: 200; line-height: 1.75;
+      color: var(--text-2); margin-bottom: 28px;
+    }
+    .ob-text strong { font-weight: 400; color: var(--text); }
+
+    /* time picker */
+    .ob-time-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .ob-time-btn {
+      flex: 1; padding: 10px 8px;
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px; font-weight: 300;
+      color: var(--text-2);
+      cursor: pointer;
+      transition: all 150ms ease;
+      letter-spacing: 0.04em;
+      text-align: center;
+    }
+    .ob-time-btn:hover { border-color: var(--pink-line); color: var(--pink); }
+    .ob-time-btn.active { border-color: var(--pink); color: var(--pink); background: var(--pink-glow); font-weight: 400; }
+
+    /* goal chips */
+    .ob-goals {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .ob-goal {
+      padding: 8px 14px;
+      border: var(--border-w) solid var(--border);
+      border-radius: 20px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px; font-weight: 300;
+      color: var(--text-2);
+      cursor: pointer;
+      transition: all 150ms ease;
+      letter-spacing: 0.03em;
+    }
+    .ob-goal:hover { border-color: var(--pink-line); color: var(--pink); }
+    .ob-goal.active { border-color: var(--pink); color: var(--pink); background: var(--pink-glow); font-weight: 400; }
+
+    /* footer nav */
+    .ob-footer {
+      padding: 16px 28px calc(28px + env(safe-area-inset-bottom));
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ob-skip {
+      text-align: center;
+      font-size: 11px; font-weight: 200; color: var(--text-3);
+      cursor: pointer; letter-spacing: 0.04em;
+      transition: color 150ms;
+      border: none; background: none;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 4px;
+    }
+    .ob-skip:hover { color: var(--text-2); }
+
+    /* ── PREMIUM / LOCK ── */
+    .premium-banner {
+      border: var(--border-w) dashed var(--pink-line);
+      border-radius: var(--radius-lg);
+      padding: 13px 16px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: all 180ms ease;
+      background: var(--pink-glow);
+    }
+    .premium-banner:hover { border-color: var(--pink); }
+    .premium-active-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 14px;
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 10px;
+      background: var(--card);
+    }
+
+    .lock-gate { position: relative; }
+    .lock-gate .lock-overlay {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(to bottom, transparent 15%, var(--card) 72%);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 14px;
+      z-index: 2;
+    }
+    .lock-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      background: var(--card);
+      border: var(--border-w) solid var(--border);
+      border-radius: 20px;
+      font-size: 10px;
+      font-weight: 300;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      transition: all 180ms ease;
+      white-space: nowrap;
+    }
+    .lock-badge:hover { border-color: var(--pink-line); color: var(--pink); }
+    .lock-badge svg { width: 11px; height: 11px; stroke: var(--text-3); stroke-width: 1.5; flex-shrink:0; }
+    .lock-badge:hover svg { stroke: var(--pink); }
+    .lock-gate.unlocked .lock-overlay { display: none; }
+
+    /* ── PAYWALL SHEET ── */
+    .sheet-tall {
+      max-height: 90dvh;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .sheet-tall::-webkit-scrollbar { display: none; }
+    .paywall-header {
+      text-align: center;
+      padding: 4px 0 18px;
+      border-bottom: var(--border-w) solid var(--border);
+      margin-bottom: 18px;
+    }
+    .paywall-sup {
+      font-size: 9px; font-weight: 300; letter-spacing: 0.15em;
+      text-transform: uppercase; color: var(--text-3); margin-bottom: 8px;
+    }
+    .paywall-title { font-size: 20px; font-weight: 200; letter-spacing: -0.03em; }
+    .feature-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 0;
+      border-bottom: var(--border-w) solid var(--border-2);
+    }
+    .feature-row:last-child { border-bottom: none; }
+    .f-check {
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      border: var(--border-w) solid var(--pink);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 1px;
+    }
+    .f-check svg { width: 8px; height: 8px; stroke: var(--pink); stroke-width: 2.5; }
+    .price-block {
+      border: var(--border-w) solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 16px 14px;
+      text-align: center;
+      background: var(--bg-2);
+      margin: 16px 0 10px;
+    }
+    .price-num { font-size: 36px; font-weight: 100; letter-spacing: -0.05em; line-height: 1; }
+    .price-period { font-size: 11px; font-weight: 200; color: var(--text-3); margin-top: 4px; letter-spacing: 0.04em; }
+    .trial-box {
+      border: var(--border-w) solid var(--pink-line);
+      border-radius: var(--radius);
+      padding: 11px 14px;
+      background: var(--pink-glow);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .trial-box svg { width: 14px; height: 14px; stroke: var(--pink); stroke-width: 1.5; flex-shrink:0; }
+    .tg-note {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 12px;
+      font-size: 10px; font-weight: 200; color: var(--text-3); letter-spacing: 0.04em;
+    }
+    .tg-note svg { width: 14px; height: 14px; }
+
+    /* ── SETTINGS SHEET ── */
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+      border-bottom: var(--border-w) solid var(--border-2);
+      cursor: pointer;
+    }
+    .settings-row:last-child { border-bottom: none; }
+    .settings-row:hover .settings-row-label { color: var(--pink); }
+    .settings-row-label { font-size: 12px; font-weight: 300; transition: color 180ms; }
+    .settings-row-val { font-size: 11px; font-weight: 200; color: var(--text-3); }
+    .toggle {
+      width: 32px; height: 18px;
+      border-radius: 9px;
+      border: var(--border-w) solid var(--border);
+      background: var(--bg-2);
+      position: relative;
+      cursor: pointer;
+      transition: all 200ms ease;
+    }
+    .toggle.on { background: var(--pink); border-color: var(--pink); }
+    .toggle-knob {
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      background: white;
+      position: absolute;
+      top: 2px; left: 2px;
+      transition: transform 200ms ease;
+      box-shadow: 0 1px 3px rgba(0,0,0,.15);
+    }
+    .toggle.on .toggle-knob { transform: translateX(14px); }
+
+    /* success state */
+    .sub-active-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border: var(--border-w) solid var(--pink-line);
+      border-radius: 20px;
+      font-size: 10px; font-weight: 300; color: var(--pink);
+      background: var(--pink-glow);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:        #0D0D0D; --bg-2: #141414; --card: #111111;
+        --border:    #222222; --border-2: #1A1A1A; --text: #F0F0F0;
+        --text-2:    #888888; --text-3: #444444;
+        --pink-glow: rgba(232,83,122,.05); --pink-dim: rgba(232,83,122,.08); --pink-line: rgba(232,83,122,.2);
+      }
+      .week-day.done { background: var(--text); color: #0D0D0D; }
+      .tab-btn.active { background: var(--text); color: #0D0D0D; }
+    }
+    html[data-theme="dark"] {
+      --bg: #0D0D0D; --bg-2: #141414; --card: #111111;
+      --border: #222222; --border-2: #1A1A1A; --text: #F0F0F0;
+      --text-2: #888888; --text-3: #444444;
+      --pink-glow: rgba(232,83,122,.05); --pink-dim: rgba(232,83,122,.08); --pink-line: rgba(232,83,122,.2);
+    }
+    html[data-theme="dark"] .week-day.done { background: var(--text); color: #0D0D0D; }
+    html[data-theme="dark"] .tab-btn.active { background: var(--text); color: #0D0D0D; }
+  </style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-title">игра с самим собой</div>
+      <div class="topbar-sub" id="topbarDate">22.02.2026 / воскресенье</div>
+    </div>
+    <div class="topbar-right">
+      <div class="streak-tag" id="topStreak">
+        <div class="streak-dot"></div>
+        <span id="topStreakVal">0 дней</span>
+      </div>
+      <button class="icon-btn" aria-label="Настройки" onclick="openSettings()">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- SCROLL -->
+  <div class="scroll">
+
+    <!-- ══════════════════════════
+         SCREEN 1: СЕГОДНЯ
+    ══════════════════════════ -->
+    <div class="screen active" id="s-today">
+
+      <div class="greeting mb-3">
+        <div class="greeting-sup" id="greetingSup">добрый день</div>
+        <div class="h1" id="greetingMain">как ты сегодня?</div>
+      </div>
+
+      <!-- Mood -->
+      <div class="card mb-3">
+        <div class="flex justify-between items-center mb-2">
+          <div class="h3">настроение</div>
+          <div class="mono">сейчас</div>
+        </div>
+        <div class="mood-row">
+          <!-- очень плохо -->
+          <div class="mood-dot" onclick="setMood(this,1)" title="очень плохо">
+            <svg viewBox="0 0 28 28" fill="none" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="14" cy="14" r="11"/>
+              <path d="M9.5 18.5c.8-1.8 2.5-3 4.5-3s3.7 1.2 4.5 3"/>
+              <line x1="10" y1="11" x2="11.5" y2="12.5"/>
+              <line x1="11.5" y1="11" x2="10" y2="12.5"/>
+              <line x1="16.5" y1="11" x2="18" y2="12.5"/>
+              <line x1="18" y1="11" x2="16.5" y2="12.5"/>
+            </svg>
+          </div>
+          <!-- плохо -->
+          <div class="mood-dot" onclick="setMood(this,2)" title="плохо">
+            <svg viewBox="0 0 28 28" fill="none" stroke-width="1.1" stroke-linecap="round">
+              <circle cx="14" cy="14" r="11"/>
+              <path d="M9.5 18c.8-1.4 2.4-2.3 4.5-2.3s3.7.9 4.5 2.3"/>
+              <circle cx="10.5" cy="12" r="1" fill="currentColor" stroke="none" style="fill:var(--text-3)"/>
+              <circle cx="17.5" cy="12" r="1" fill="currentColor" stroke="none" style="fill:var(--text-3)"/>
+            </svg>
+          </div>
+          <!-- нейтрально -->
+          <div class="mood-dot" onclick="setMood(this,3)" title="нейтрально">
+            <svg viewBox="0 0 28 28" fill="none" stroke-width="1.1" stroke-linecap="round">
+              <circle cx="14" cy="14" r="11"/>
+              <line x1="10" y1="17.5" x2="18" y2="17.5"/>
+              <circle cx="10.5" cy="12" r="1" fill="currentColor" stroke="none" style="fill:var(--text-3)"/>
+              <circle cx="17.5" cy="12" r="1" fill="currentColor" stroke="none" style="fill:var(--text-3)"/>
+            </svg>
+          </div>
+          <!-- хорошо -->
+          <div class="mood-dot" onclick="setMood(this,4)" title="хорошо">
+            <svg viewBox="0 0 28 28" fill="none" stroke-width="1.1" stroke-linecap="round">
+              <circle cx="14" cy="14" r="11"/>
+              <path d="M9.5 16.5c.8 1.4 2.4 2.3 4.5 2.3s3.7-.9 4.5-2.3"/>
+              <circle cx="10.5" cy="12" r="1" fill="currentColor" stroke="none" style="fill:var(--text-3)"/>
+              <circle cx="17.5" cy="12" r="1" fill="currentColor" stroke="none" style="fill:var(--text-3)"/>
+            </svg>
+          </div>
+          <!-- отлично -->
+          <div class="mood-dot" onclick="setMood(this,5)" title="отлично">
+            <svg viewBox="0 0 28 28" fill="none" stroke-width="1.1" stroke-linecap="round">
+              <circle cx="14" cy="14" r="11"/>
+              <path d="M9 15.5c.9 2.2 2.8 3.5 5 3.5s4.1-1.3 5-3.5"/>
+              <path d="M10 12c.4-.6 1-.9 1.5-.9s1.1.3 1.5.9"/>
+              <path d="M15 12c.4-.6 1-.9 1.5-.9s1.1.3 1.5.9"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div class="stats-row">
+        <div class="stat-box">
+          <span class="stat-val" id="statStreak">0</span>
+          <div class="stat-label">дней серии</div>
+        </div>
+        <div class="stat-box">
+          <span class="stat-val" id="statPractices">0</span>
+          <div class="stat-label">практик за неделю</div>
+        </div>
+        <div class="stat-box">
+          <span class="stat-val" style="color:var(--pink)" id="statThoughts">0</span>
+          <div class="stat-label">мысли сегодня</div>
+        </div>
+      </div>
+
+      <!-- Premium banner (hidden when isPremium) -->
+      <div class="premium-banner" id="premiumBanner" onclick="openPaywall()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <div style="flex:1">
+          <div style="font-size:12px;font-weight:300;margin-bottom:2px">3 дня бесплатно</div>
+          <div class="small">затем 299 ₽/мес · отмена в любой момент</div>
+        </div>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.5"><path d="M9 18l6-6-6-6" stroke-linecap="round"/></svg>
+      </div>
+      <!-- Active sub bar (shown when isPremium) -->
+      <div class="premium-active-bar" id="premiumActiveBar" style="display:none">
+        <span class="small">подписка</span>
+        <span class="sub-active-badge">
+          <svg width="8" height="8" viewBox="0 0 24 24" fill="var(--pink)"><circle cx="12" cy="12" r="10"/></svg>
+          активна
+        </span>
+      </div>
+
+      <div class="h3 mb-2 mt-3">практика дня</div>
+
+      <div class="practice-row" onclick="switchTab('s-worry')">
+        <div class="p-ico">
+          <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14" stroke-linecap="round"/></svg>
+        </div>
+        <div style="flex:1">
+          <div class="flex items-center gap-2 mb-2" style="gap:8px">
+            <span style="font-size:13px;font-weight:300">тревожное время</span>
+            <span class="tag tag-pink">20 мин</span>
+          </div>
+          <div class="small">запланированная сессия — чтобы отдохнуть от тревог весь день</div>
+        </div>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.5"><path d="M9 18l6-6-6-6" stroke-linecap="round"/></svg>
+      </div>
+
+      <div class="practice-row" onclick="switchTab('s-thoughts')">
+        <div class="p-ico">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div style="flex:1">
+          <div class="flex items-center gap-2 mb-2" style="gap:8px">
+            <span style="font-size:13px;font-weight:300">дневник мыслей</span>
+            <span class="tag">abc</span>
+          </div>
+          <div class="small">3 записи за сегодня · паттерн: катастрофизация</div>
+        </div>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.5"><path d="M9 18l6-6-6-6" stroke-linecap="round"/></svg>
+      </div>
+
+      <div class="h3 mb-2 mt-3">недавнее</div>
+      <div class="card" id="recentThoughts">
+        <div class="thought-row">
+          <div class="flex justify-between items-center mb-2">
+            <span class="mono">сегодня, 15:32</span>
+            <span class="tag tag-pink">тревога · 6/10</span>
+          </div>
+          <div class="body" style="color:var(--text-2)">"я облажаюсь на встрече завтра..."</div>
+          <div class="mono mt-2" style="color:var(--pink)">✓ оспорена · катастрофизация</div>
+        </div>
+        <div class="thought-row">
+          <div class="flex justify-between items-center mb-2">
+            <span class="mono">вчера, 20:14</span>
+            <span class="tag">стыд · 7/10</span>
+          </div>
+          <div class="body" style="color:var(--text-2)">"все заметили что я покраснела"</div>
+          <div class="mono mt-2" style="color:var(--pink)">✓ оспорена · чтение мыслей</div>
+        </div>
+      </div>
+
+    </div><!-- /s-today -->
+
+    <!-- ══════════════════════════
+         SCREEN 2: ТРЕВОЖНОЕ ВРЕМЯ
+    ══════════════════════════ -->
+    <div class="screen" id="s-worry">
+      <div class="h1 mb-2">тревожное время</div>
+      <div class="card-flat mb-3">
+        <div class="small">15–20 минут только для тревог. вне этого времени — мягко откладывай их сюда.</div>
+      </div>
+
+      <!-- Timer -->
+      <div class="card">
+        <div class="timer-wrap">
+          <div class="timer-ring">
+            <svg width="130" height="130" viewBox="0 0 130 130">
+              <circle class="timer-track" cx="65" cy="65" r="60"/>
+              <circle class="timer-prog" cx="65" cy="65" r="60" id="timerProgress"/>
+            </svg>
+            <div class="timer-center">
+              <div class="timer-time" id="timerDisplay">15:00</div>
+              <div class="timer-sub">осталось</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;width:100%;max-width:240px">
+            <button class="btn btn-pink" style="flex:1" id="timerBtn" onclick="toggleTimer()">начать</button>
+            <button class="btn btn-sm" style="padding:11px 16px" onclick="resetTimer()">сброс</button>
+          </div>
+        </div>
+
+        <!-- Caught count -->
+        <div class="line"></div>
+        <div class="flex items-center justify-between">
+          <div class="small">поймано сегодня</div>
+          <div style="font-size:20px;font-weight:300;color:var(--pink);letter-spacing:-0.03em" id="worryCaughtCount">0</div>
+        </div>
+      </div>
+
+      <!-- Add worry -->
+      <div class="card">
+        <div class="h3 mb-2">записать тревогу</div>
+        <textarea class="field" rows="3" placeholder="что беспокоит прямо сейчас..." id="worryInput"></textarea>
+        <button class="btn btn-pink mt-2" style="margin-top:8px" onclick="addWorry()">добавить</button>
+      </div>
+
+      <!-- List -->
+      <div class="card">
+        <div class="flex justify-between items-center mb-3">
+          <div class="h3">список</div>
+          <span class="tag">4 тревоги</span>
+        </div>
+        <div id="worryList">
+          <div class="worry-item">
+            <div class="w-line w-line-pink" style="margin-top:4px"></div>
+            <div style="flex:1">
+              <div class="body">не успею сдать проект вовремя</div>
+              <div class="mono mt-2">сегодня</div>
+            </div>
+          </div>
+          <div class="worry-item">
+            <div class="w-line" style="margin-top:4px"></div>
+            <div style="flex:1">
+              <div class="body">мама плохо себя чувствует</div>
+              <div class="mono mt-2">вчера</div>
+            </div>
+          </div>
+          <div class="worry-item">
+            <div class="w-line" style="background:var(--border-2);margin-top:4px"></div>
+            <div style="flex:1">
+              <div class="body" style="text-decoration:line-through;color:var(--text-3)">боялась встречи с коллегами</div>
+              <div class="mono mt-2" style="color:var(--pink)">✓ прошло само</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Streak -->
+      <div class="card">
+        <div class="flex justify-between items-center mb-3">
+          <div class="h3">серия</div>
+          <span class="tag tag-pink" style="font-weight:300">5 дней</span>
+        </div>
+        <div class="week-row">
+          <div class="week-day done">пн</div>
+          <div class="week-day done">вт</div>
+          <div class="week-day done">ср</div>
+          <div class="week-day done">чт</div>
+          <div class="week-day today">пт</div>
+          <div class="week-day">сб</div>
+          <div class="week-day">вс</div>
+        </div>
+      </div>
+
+    </div><!-- /s-worry -->
+
+    <!-- ══════════════════════════
+         SCREEN 3: МЫСЛИ
+    ══════════════════════════ -->
+    <div class="screen" id="s-thoughts">
+      <div class="flex justify-between items-center mb-3">
+        <div class="h1">мысли</div>
+        <button class="btn btn-pink btn-sm" onclick="switchThoughtTab('new')">+ записать</button>
+      </div>
+
+      <!-- Flex level -->
+      <div class="flex-level mb-3 lock-gate" id="gate-flexlevel" style="padding-bottom:44px">
+        <div class="lock-overlay"><div class="lock-badge" onclick="openPaywall()"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4" stroke-linecap="round"/></svg>только в премиум</div></div>
+        <div class="flex justify-between items-center mb-3">
+          <div>
+            <div class="mono" style="color:var(--pink);margin-bottom:3px">уровень 4 · исследователь</div>
+            <div style="font-size:12px;font-weight:200;color:var(--text-2)">когнитивная гибкость растёт</div>
+          </div>
+          <div style="font-size:28px;font-weight:100;letter-spacing:-0.04em;color:var(--pink)">180<span style="font-size:12px;color:var(--text-3)"> xp</span></div>
+        </div>
+        <div class="xp-track"><div class="xp-fill" style="width:45%"></div></div>
+        <div class="flex justify-between mt-2">
+          <span class="mono">0</span>
+          <span class="mono">400 → уровень 5</span>
+        </div>
+      </div>
+
+      <!-- Insight -->
+      <div class="card-flat mb-3 lock-gate" id="gate-insight" style="border-color:var(--pink-line)">
+        <div class="mono" style="color:var(--pink);margin-bottom:5px">паттерн недели</div>
+        <div class="small">в 70% записей — <strong style="font-weight:400">катастрофизация</strong>. попробуй: "а что если всё пойдёт хорошо?"</div>
+        <div class="lock-overlay"><div class="lock-badge" onclick="openPaywall()"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4" stroke-linecap="round"/></svg>только в премиум</div></div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tab-row">
+        <button class="tab-btn active" id="tab-new" onclick="switchThoughtTab('new')">записать</button>
+        <button class="tab-btn" id="tab-history" onclick="switchThoughtTab('history')">история</button>
+      </div>
+
+      <!-- New thought -->
+      <div id="thought-new">
+        <div class="progress-steps">
+          <div class="step-bar done"></div>
+          <div class="step-bar active"></div>
+          <div class="step-bar"></div>
+          <div class="step-bar"></div>
+        </div>
+
+        <div class="abc-block">
+          <div class="abc-letter">A — ситуация</div>
+          <div class="abc-question">что произошло?</div>
+          <textarea class="field" id="abcA" rows="2" placeholder="где, когда, с кем..."></textarea>
+        </div>
+        <div class="abc-block">
+          <div class="abc-letter">B — автоматическая мысль</div>
+          <div class="abc-question">первая мысль, которая пришла?</div>
+          <textarea class="field" id="abcB" rows="2" placeholder="я некомпетентна, меня уволят..."></textarea>
+        </div>
+        <div class="abc-block">
+          <div class="abc-letter">C — эмоции</div>
+          <div class="abc-question">что почувствовал? насколько сильно?</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
+            <span class="emotion-pill active">тревога</span>
+            <span class="emotion-pill">стыд</span>
+            <span class="emotion-pill">злость</span>
+            <span class="emotion-pill">грусть</span>
+            <span class="emotion-pill">+ своя</span>
+          </div>
+        </div>
+        <div class="abc-block">
+          <div class="abc-letter">D — оспорить</div>
+          <div class="abc-question">какие факты против этой мысли?</div>
+          <textarea class="field" id="abcD" rows="3" placeholder="что я знаю точно? что бы сказал друг?"></textarea>
+        </div>
+        <button class="btn btn-pink" onclick="saveThought()">сохранить запись</button>
+      </div>
+
+      <!-- History -->
+      <div id="thought-history" style="display:none">
+        <div class="card">
+          <div class="thought-row">
+            <div class="flex justify-between items-center mb-2">
+              <span class="mono">сегодня, 15:32</span>
+              <span class="tag tag-pink">тревога · 6/10</span>
+            </div>
+            <div class="body" style="color:var(--text-2)">"я облажаюсь на встрече завтра..."</div>
+            <div class="mono mt-2" style="color:var(--pink)">✓ катастрофизация · оспорена</div>
+          </div>
+          <div class="thought-row">
+            <div class="flex justify-between items-center mb-2">
+              <span class="mono">вчера, 20:14</span>
+              <span class="tag">стыд · 7/10</span>
+            </div>
+            <div class="body" style="color:var(--text-2)">"все заметили что я покраснела"</div>
+            <div class="mono mt-2" style="color:var(--pink)">✓ чтение мыслей · оспорена</div>
+          </div>
+          <div class="thought-row">
+            <div class="flex justify-between items-center mb-2">
+              <span class="mono">21 фев, 09:05</span>
+              <span class="tag">злость · 5/10</span>
+            </div>
+            <div class="body" style="color:var(--text-2)">"он специально это сказал"</div>
+            <div class="mono mt-2">⏳ не оспорена</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /s-thoughts -->
+
+    <!-- ══════════════════════════
+         SCREEN 4: ПРАКТИКИ
+    ══════════════════════════ -->
+    <div class="screen" id="s-practices">
+      <div class="h1 mb-3">практики</div>
+
+      <div class="h3 mb-2">быстрые</div>
+      <div class="practices-grid">
+        <div class="pcard" onclick="openBreathing()">
+          <div class="pcard-ico">
+            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke-linecap="round"/><path d="M9 9h.01M15 9h.01" stroke-linecap="round"/></svg>
+          </div>
+          <div class="pcard-name">дыхание</div>
+          <div class="pcard-sub">4-4-4-4 · 5 мин</div>
+        </div>
+        <div class="pcard" onclick="openGrounding()">
+          <div class="pcard-ico">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 22V12M12 12L6 8M12 12l6-4M6 8L2 10M18 8l4 2M6 8V4l6-2 6 2v4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="pcard-name">5-4-3-2-1</div>
+          <div class="pcard-sub">заземление · 3 мин</div>
+        </div>
+        <div class="pcard lock-gate" id="gate-compassion" onclick="openPaywall()" style="padding-bottom:46px">
+          <div class="lock-overlay"><div class="lock-badge"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4" stroke-linecap="round"/></svg>премиум</div></div>
+          <div class="pcard-ico">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z" stroke-linecap="round"/></svg>
+          </div>
+          <div class="pcard-name">самосострадание</div>
+          <div class="pcard-sub">3 шага · 4 мин</div>
+        </div>
+        <div class="pcard lock-gate" id="gate-pmr" onclick="openPaywall()" style="padding-bottom:46px">
+          <div class="lock-overlay"><div class="lock-badge"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4" stroke-linecap="round"/></svg>премиум</div></div>
+          <div class="pcard-ico">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M3 12h18M3 6h18M3 18h12" stroke-linecap="round"/></svg>
+          </div>
+          <div class="pcard-name">скан тела</div>
+          <div class="pcard-sub">пмр · 10 мин</div>
+        </div>
+        <div class="pcard wide lock-gate" id="gate-gratitude" onclick="openPaywall()" style="padding-bottom:46px">
+          <div class="lock-overlay"><div class="lock-badge"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4" stroke-linecap="round"/></svg>только в премиум</div></div>
+          <div class="pcard-ico">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div>
+            <div class="pcard-name">дневник благодарности</div>
+            <div class="pcard-sub">3 вещи за которые благодарен · меняет нейронные паттерны</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="h3 mb-2 mt-3">рекомендовано</div>
+      <div class="practice-row" onclick="openBreathing()">
+        <div class="p-ico" style="border-color:var(--pink-line)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--pink)" stroke-width="1.2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke-linecap="round"/></svg>
+        </div>
+        <div style="flex:1">
+          <div class="flex items-center mb-2" style="gap:8px">
+            <span style="font-size:13px;font-weight:300">коробочное дыхание</span>
+            <span class="tag tag-pink">для тревоги</span>
+          </div>
+          <div class="small">снижает тревогу за 5 минут через регуляцию нервной системы</div>
+        </div>
+      </div>
+
+    </div><!-- /s-practices -->
+
+    <!-- ══════════════════════════
+         SCREEN 5: ПРОГРЕСС
+    ══════════════════════════ -->
+    <div class="screen" id="s-progress">
+      <div class="h1 mb-3">прогресс</div>
+
+      <!-- Level -->
+      <div class="level-strip">
+        <div class="level-label">текущий уровень</div>
+        <div class="level-name-big">исследователь</div>
+        <div class="level-sub-text">замечаешь паттерны и работаешь с ними</div>
+        <div class="xp-track"><div class="xp-fill" style="width:45%"></div></div>
+        <div class="flex justify-between mt-2">
+          <span class="mono">180 xp</span>
+          <span class="mono" style="color:var(--pink)">→ 400 xp</span>
+        </div>
+      </div>
+
+      <!-- Streak -->
+      <div class="card">
+        <div class="flex justify-between items-center mb-3">
+          <div class="h3">серия</div>
+          <span class="tag tag-pink" id="streakTagProgress">0 дней</span>
+        </div>
+        <div class="week-row" id="streakWeek"></div>
+        <div class="line"></div>
+        <div class="mono text-center" style="color:var(--text-2)" id="streakBest">лучшая серия: 0 дней</div>
+      </div>
+
+      <!-- Mood chart -->
+      <div class="card lock-gate" id="gate-chart" style="padding-bottom:52px">
+        <div class="lock-overlay"><div class="lock-badge" onclick="openPaywall()"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4" stroke-linecap="round"/></svg>только в премиум</div></div>
+        <div class="flex justify-between items-center mb-3">
+          <div class="h3">настроение / неделя</div>
+          <span class="tag tag-pink">↑ +0.4</span>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart-col"><div class="chart-bar" style="height:45%;background:var(--border)"></div><div class="chart-day">вс</div></div>
+          <div class="chart-col"><div class="chart-bar" style="height:60%;background:var(--text-3)"></div><div class="chart-day">пн</div></div>
+          <div class="chart-col"><div class="chart-bar" style="height:35%;background:var(--pink)"></div><div class="chart-day">вт</div></div>
+          <div class="chart-col"><div class="chart-bar" style="height:55%;background:var(--text-3)"></div><div class="chart-day">ср</div></div>
+          <div class="chart-col"><div class="chart-bar" style="height:70%;background:var(--text-2)"></div><div class="chart-day">чт</div></div>
+          <div class="chart-col"><div class="chart-bar" style="height:80%;background:var(--text-2)"></div><div class="chart-day">пт</div></div>
+          <div class="chart-col"><div class="chart-bar" style="height:65%;background:var(--pink-line)"></div><div class="chart-day">сб</div></div>
+        </div>
+        <div class="chart-axis" style="margin-top:4px"></div>
+        <div class="flex justify-between mt-2">
+          <span class="mono">среднее: 3.8/5</span>
+          <span class="mono" style="color:var(--pink)">пик тревоги: вт</span>
+        </div>
+      </div>
+
+      <!-- Insight -->
+      <div class="insight-strip lock-gate" id="gate-weekly-insight" style="padding-bottom:48px">
+        <div class="lock-overlay"><div class="lock-badge" onclick="openPaywall()"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4" stroke-linecap="round"/></svg>только в премиум</div></div>
+        <div class="insight-label">инсайт недели</div>
+        <div class="body mb-2">тревога пиковала по вторникам. скорее всего — рабочие дедлайны.</div>
+        <div class="small">попробуй запланировать тревожное время на вт в 18:00 — до работы над задачами</div>
+      </div>
+
+      <!-- All-time stats -->
+      <div class="h3 mb-2">за всё время</div>
+      <div class="stats-grid lock-gate" id="gate-alltime" style="padding-bottom:48px">
+        <div class="lock-overlay"><div class="lock-badge" onclick="openPaywall()"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4" stroke-linecap="round"/></svg>только в премиум</div></div>
+        <div class="stat-cell">
+          <span class="stat-cell-val" id="allStat0">0</span>
+          <div class="stat-cell-label">мысли записаны</div>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-cell-val" id="allStat1">0</span>
+          <div class="stat-cell-label">практики завершены</div>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-cell-val" style="color:var(--pink)" id="allStat2">0</span>
+          <div class="stat-cell-label">тревоги пойманы</div>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-cell-val" id="allStat3">0</span>
+          <div class="stat-cell-label">лучшая серия</div>
+        </div>
+      </div>
+
+    </div><!-- /s-progress -->
+
+  </div><!-- /scroll -->
+
+  <!-- BOTTOM NAV -->
+  <nav class="nav">
+    <button class="nav-item active" id="nav-today" onclick="switchTab('s-today')">
+      <div class="nav-icon">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke-linecap="round" stroke-linejoin="round"/><polyline points="9 22 9 12 15 12 15 22" stroke-linecap="round"/></svg>
+      </div>
+      <span class="nav-label">сегодня</span>
+    </button>
+    <button class="nav-item" id="nav-worry" onclick="switchTab('s-worry')">
+      <div class="nav-icon">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14" stroke-linecap="round"/></svg>
+      </div>
+      <span class="nav-label">тревога</span>
+    </button>
+    <button class="nav-item" id="nav-thoughts" onclick="switchTab('s-thoughts')">
+      <div class="nav-icon">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <span class="nav-label">мысли</span>
+    </button>
+    <button class="nav-item" id="nav-practices" onclick="switchTab('s-practices')">
+      <div class="nav-icon">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" stroke-linecap="round" stroke-linejoin="round"/><line x1="4" y1="22" x2="4" y2="15" stroke-linecap="round"/></svg>
+      </div>
+      <span class="nav-label">практики</span>
+    </button>
+    <button class="nav-item" id="nav-progress" onclick="switchTab('s-progress')">
+      <div class="nav-icon">
+        <svg viewBox="0 0 24 24" fill="none"><line x1="18" y1="20" x2="18" y2="10" stroke-linecap="round"/><line x1="12" y1="20" x2="12" y2="4" stroke-linecap="round"/><line x1="6" y1="20" x2="6" y2="14" stroke-linecap="round"/></svg>
+      </div>
+      <span class="nav-label">прогресс</span>
+    </button>
+  </nav>
+
+</div><!-- /shell -->
+
+<!-- ══════════════════════════════════════
+     ONBOARDING
+══════════════════════════════════════ -->
+<div class="onboarding hidden" id="onboarding">
+
+  <!-- Progress dots -->
+  <div class="ob-dots">
+    <div class="ob-dot active" id="dot-0"></div>
+    <div class="ob-dot" id="dot-1"></div>
+    <div class="ob-dot" id="dot-2"></div>
+    <div class="ob-dot" id="dot-3"></div>
+  </div>
+
+  <!-- Steps -->
+  <div class="ob-body">
+
+    <!-- STEP 0: Привет -->
+    <div class="ob-step active" id="ob-0">
+      <div class="ob-icon">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke-linecap="round"/><path d="M9 9h.01M15 9h.01" stroke-linecap="round"/></svg>
+      </div>
+      <div class="ob-sup">добро пожаловать</div>
+      <div class="ob-title">игра<br>с <em>самим собой</em></div>
+      <div class="ob-text">
+        научные техники психологической самопомощи —<br>
+        <strong>в формате ежедневной практики.</strong><br><br>
+        не терапия. не советы.<br>
+        инструменты, которые работают.
+      </div>
+    </div>
+
+    <!-- STEP 1: Тревожное время -->
+    <div class="ob-step" id="ob-1">
+      <div class="ob-icon">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14" stroke-linecap="round"/></svg>
+      </div>
+      <div class="ob-sup">главная техника</div>
+      <div class="ob-title">тревожное<br><em>время</em></div>
+      <div class="ob-text">
+        выдели <strong>15–20 минут в день</strong> только для тревог.<br><br>
+        когда тревога приходит вне этого времени —<br>
+        запиши её и <strong>мягко отложи до сессии.</strong><br><br>
+        мозг учится не тревожиться постоянно.
+      </div>
+    </div>
+
+    <!-- STEP 2: Выбор времени -->
+    <div class="ob-step" id="ob-2">
+      <div class="ob-icon">
+        <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6" stroke-linecap="round"/><line x1="8" y1="2" x2="8" y2="6" stroke-linecap="round"/><line x1="3" y1="10" x2="21" y2="10" stroke-linecap="round"/></svg>
+      </div>
+      <div class="ob-sup">настройка</div>
+      <div class="ob-title">когда твоё<br><em>тревожное время?</em></div>
+      <div class="ob-text">мы напомним тебе каждый день</div>
+      <div class="ob-time-row">
+        <button class="ob-time-btn" onclick="selectTime(this,'09:00')">09:00</button>
+        <button class="ob-time-btn" onclick="selectTime(this,'12:00')">12:00</button>
+        <button class="ob-time-btn" onclick="selectTime(this,'18:00')">18:00</button>
+      </div>
+      <div class="ob-time-row">
+        <button class="ob-time-btn active" id="timeBtn-2100" onclick="selectTime(this,'21:00')">21:00</button>
+        <button class="ob-time-btn" onclick="selectTime(this,'22:00')">22:00</button>
+        <button class="ob-time-btn" onclick="selectTime(this,'23:00')">23:00</button>
+      </div>
+    </div>
+
+    <!-- STEP 3: Цели -->
+    <div class="ob-step" id="ob-3">
+      <div class="ob-icon" style="border-color:var(--pink-line)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--pink)"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="ob-sup">над чем работаем</div>
+      <div class="ob-title">что тебя<br><em>беспокоит</em> сейчас?</div>
+      <div class="ob-text">выбери одно или несколько — это поможет подобрать практики</div>
+      <div class="ob-goals">
+        <span class="ob-goal active" onclick="toggleGoal(this)">тревога</span>
+        <span class="ob-goal" onclick="toggleGoal(this)">стресс</span>
+        <span class="ob-goal" onclick="toggleGoal(this)">самокритика</span>
+        <span class="ob-goal" onclick="toggleGoal(this)">отношения</span>
+        <span class="ob-goal" onclick="toggleGoal(this)">сон</span>
+        <span class="ob-goal" onclick="toggleGoal(this)">перфекционизм</span>
+        <span class="ob-goal" onclick="toggleGoal(this)">прокрастинация</span>
+        <span class="ob-goal" onclick="toggleGoal(this)">настроение</span>
+      </div>
+    </div>
+
+  </div><!-- /ob-body -->
+
+  <!-- Footer nav -->
+  <div class="ob-footer">
+    <button class="btn btn-pink" id="obNextBtn" onclick="obNext()">далее</button>
+    <button class="ob-skip" id="obSkipBtn" onclick="obSkip()">пропустить</button>
+  </div>
+
+</div><!-- /onboarding -->
+
+<!-- PAYWALL SHEET -->
+<div class="overlay" id="paywallOverlay" onclick="closePaywall()">
+  <div class="sheet sheet-tall" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+
+    <div class="paywall-header">
+      <div class="paywall-sup">подписка</div>
+      <div class="paywall-title">доступ ко всему</div>
+    </div>
+
+    <!-- Feature list -->
+    <div class="feature-row">
+      <div class="f-check"><svg viewBox="0 0 24 24" fill="none"><polyline points="20 6 9 17 4 12" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div>
+        <div style="font-size:12px;font-weight:300;margin-bottom:2px">неограниченный дневник мыслей</div>
+        <div class="small">полная история + ABC-анализ без лимитов</div>
+      </div>
+    </div>
+    <div class="feature-row">
+      <div class="f-check"><svg viewBox="0 0 24 24" fill="none"><polyline points="20 6 9 17 4 12" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div>
+        <div style="font-size:12px;font-weight:300;margin-bottom:2px">когнитивная гибкость</div>
+        <div class="small">уровни, XP и рост навыков осознанности</div>
+      </div>
+    </div>
+    <div class="feature-row">
+      <div class="f-check"><svg viewBox="0 0 24 24" fill="none"><polyline points="20 6 9 17 4 12" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div>
+        <div style="font-size:12px;font-weight:300;margin-bottom:2px">еженедельные инсайты</div>
+        <div class="small">паттерны, пики тревоги, персональные рекомендации</div>
+      </div>
+    </div>
+    <div class="feature-row">
+      <div class="f-check"><svg viewBox="0 0 24 24" fill="none"><polyline points="20 6 9 17 4 12" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div>
+        <div style="font-size:12px;font-weight:300;margin-bottom:2px">все практики</div>
+        <div class="small">самосострадание, ПМР, дневник благодарности</div>
+      </div>
+    </div>
+    <div class="feature-row">
+      <div class="f-check"><svg viewBox="0 0 24 24" fill="none"><polyline points="20 6 9 17 4 12" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div>
+        <div style="font-size:12px;font-weight:300;margin-bottom:2px">полная аналитика прогресса</div>
+        <div class="small">график настроения, статистика за всё время</div>
+      </div>
+    </div>
+
+    <!-- Price -->
+    <div class="price-block">
+      <div class="price-num">299 <span style="font-size:16px;font-weight:200">₽</span></div>
+      <div class="price-period">в месяц · отмена в любой момент</div>
+    </div>
+
+    <!-- Trial callout -->
+    <div class="trial-box">
+      <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14" stroke-linecap="round"/></svg>
+      <div>
+        <div style="font-size:12px;font-weight:300;color:var(--pink);margin-bottom:1px">первые 3 дня — бесплатно</div>
+        <div class="small">после пробного периода списывается 299 ₽/мес</div>
+      </div>
+    </div>
+
+    <button class="btn btn-pink" id="payBtn" onclick="startPayment()">начать бесплатный период</button>
+
+    <div class="tg-note">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.2"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      оплата через telegram payments · безопасно
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS SHEET -->
+<div class="overlay" id="settingsOverlay" onclick="closeSettings()">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+
+    <div class="flex justify-between items-center" style="margin-bottom:18px">
+      <div class="h2">настройки</div>
+      <div id="settingsSubBadge" style="display:none" class="sub-active-badge">
+        <svg width="8" height="8" viewBox="0 0 24 24" fill="var(--pink)"><circle cx="12" cy="12" r="10"/></svg>
+        премиум активен
+      </div>
+    </div>
+
+    <!-- Sub status block -->
+    <div id="settingsFreeTier" class="card-flat" style="margin-bottom:14px">
+      <div style="font-size:12px;font-weight:300;margin-bottom:6px">бесплатный план</div>
+      <div class="small" style="margin-bottom:10px">настроение, таймер тревоги, 2 практики</div>
+      <button class="btn btn-pink btn-sm" style="width:100%" onclick="closeSettings();openPaywall()">попробовать премиум бесплатно</button>
+    </div>
+    <div id="settingsPremiumTier" class="card-flat" style="margin-bottom:14px;display:none;border-color:var(--pink-line)">
+      <div class="flex justify-between items-center">
+        <div>
+          <div style="font-size:12px;font-weight:300;margin-bottom:3px">премиум подписка</div>
+          <div class="small">299 ₽/мес · следующее списание: 25.03.2026</div>
+        </div>
+        <span class="sub-active-badge">активна</span>
+      </div>
+    </div>
+
+    <!-- TG user info -->
+    <div id="settingsUserRow" class="settings-row" style="display:none">
+      <span class="settings-row-label">аккаунт</span>
+      <span class="settings-row-val" id="settingsUserName">—</span>
+    </div>
+
+    <div class="line"></div>
+
+    <!-- Settings rows -->
+    <div class="settings-row" onclick="toggleNotif(this)">
+      <span class="settings-row-label">уведомления</span>
+      <div class="toggle on" id="notifToggle"><div class="toggle-knob"></div></div>
+    </div>
+    <div class="settings-row">
+      <span class="settings-row-label">тревожное время</span>
+      <span class="settings-row-val">21:00 ежедневно</span>
+    </div>
+    <div class="settings-row">
+      <span class="settings-row-label">напоминание о дневнике</span>
+      <span class="settings-row-val">20:00</span>
+    </div>
+    <div class="settings-row">
+      <span class="settings-row-label">тема</span>
+      <span class="settings-row-val">системная</span>
+    </div>
+
+    <button class="btn mt-3" onclick="closeSettings()" style="margin-top:14px">закрыть</button>
+  </div>
+</div>
+
+<!-- BREATHING SHEET -->
+<div class="overlay" id="breathingOverlay" onclick="closeBreathing()">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+    <div class="text-center">
+      <div class="h3 mb-3">коробочное дыхание · 4-4-4-4</div>
+      <div class="breath-ring" style="margin-bottom:24px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--pink)" stroke-width="1"><circle cx="12" cy="12" r="10"/></svg>
+      </div>
+      <div id="breathPhase" style="font-size:16px;font-weight:300;letter-spacing:0.05em;margin-bottom:8px">вдох...</div>
+      <div class="mono mb-3" id="breathCount">1 / 4 секунды</div>
+      <button class="btn btn-pink" onclick="closeBreathing()">завершить</button>
+    </div>
+  </div>
+</div>
+
+<!-- GROUNDING SHEET -->
+<div class="overlay" id="groundingOverlay" onclick="closeGrounding()">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+    <div class="h3 mb-3">5-4-3-2-1 · заземление</div>
+    <div style="display:flex;flex-direction:column;gap:10px" id="groundingList">
+      <div class="g-item" onclick="toggleGround(this)" style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:var(--radius-sm);border:var(--border-w) solid var(--border);transition:all 180ms">
+        <div class="g-check" style="width:16px;height:16px;border:var(--border-w) solid var(--border);border-radius:3px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;transition:all 180ms"></div>
+        <span class="small">5 вещей, которые <strong style="font-weight:400">вижу</strong></span>
+      </div>
+      <div class="g-item" onclick="toggleGround(this)" style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:var(--radius-sm);border:var(--border-w) solid var(--border);transition:all 180ms">
+        <div class="g-check" style="width:16px;height:16px;border:var(--border-w) solid var(--border);border-radius:3px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;transition:all 180ms"></div>
+        <span class="small">4 вещи, которые <strong style="font-weight:400">слышу</strong></span>
+      </div>
+      <div class="g-item" onclick="toggleGround(this)" style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:var(--radius-sm);border:var(--border-w) solid var(--border);transition:all 180ms">
+        <div class="g-check" style="width:16px;height:16px;border:var(--border-w) solid var(--border);border-radius:3px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;transition:all 180ms"></div>
+        <span class="small">3 вещи, которые <strong style="font-weight:400">чувствую телом</strong></span>
+      </div>
+      <div class="g-item" onclick="toggleGround(this)" style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:var(--radius-sm);border:var(--border-w) solid var(--border);transition:all 180ms">
+        <div class="g-check" style="width:16px;height:16px;border:var(--border-w) solid var(--border);border-radius:3px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;transition:all 180ms"></div>
+        <span class="small">2 вещи, которые <strong style="font-weight:400">чую носом</strong></span>
+      </div>
+      <div class="g-item" onclick="toggleGround(this)" style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:var(--radius-sm);border:var(--border-w) solid var(--border);transition:all 180ms">
+        <div class="g-check" style="width:16px;height:16px;border:var(--border-w) solid var(--border);border-radius:3px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;transition:all 180ms"></div>
+        <span class="small">1 вещь, которую <strong style="font-weight:400">ощущаю на вкус</strong></span>
+      </div>
+    </div>
+    <button class="btn mt-3" onclick="closeGrounding()">закрыть</button>
+  </div>
+</div>
+
+<script>
+/* ════════════════════════════════════════
+   TELEGRAM WEBAPP API
+════════════════════════════════════════ */
+const TG = window.Telegram?.WebApp;
+const HF = TG?.HapticFeedback;
+
+function tgInit() {
+  if (!TG) return;
+  TG.ready();
+  TG.expand();
+  // Apply TG colour scheme
+  if (TG.colorScheme === 'dark') {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  }
+  // Listen for theme changes (user switches in TG settings)
+  TG.onEvent('themeChanged', () => {
+    if (TG.colorScheme === 'dark') document.documentElement.setAttribute('data-theme','dark');
+    else document.documentElement.removeAttribute('data-theme');
+  });
+}
+
+/* ── Haptic helpers ── */
+function hImpact(style = 'light')  { HF?.impactOccurred(style); }   // light|medium|heavy|rigid|soft
+function hSelect()                  { HF?.selectionChanged(); }
+function hSuccess()                 { HF?.notificationOccurred('success'); }
+function hError()                   { HF?.notificationOccurred('error'); }
+function hWarn()                    { HF?.notificationOccurred('warning'); }
+
+/* ── MainButton ── */
+let _mainCb = null;
+function showMainBtn(text, cb, color) {
+  if (!TG?.MainButton) return;
+  if (_mainCb) TG.MainButton.offClick(_mainCb);
+  _mainCb = cb;
+  TG.MainButton.setText(text);
+  if (color) TG.MainButton.color = color;
+  TG.MainButton.onClick(_mainCb);
+  TG.MainButton.enable();
+  TG.MainButton.show();
+}
+function hideMainBtn() {
+  if (!TG?.MainButton) return;
+  if (_mainCb) { TG.MainButton.offClick(_mainCb); _mainCb = null; }
+  TG.MainButton.hide();
+}
+function setMainBtnLoading(on) {
+  if (!TG?.MainButton) return;
+  on ? TG.MainButton.showProgress() : TG.MainButton.hideProgress();
+}
+
+/* ── BackButton ── */
+let _backCb = null;
+function showBackBtn(cb) {
+  if (!TG?.BackButton) return;
+  if (_backCb) TG.BackButton.offClick(_backCb);
+  _backCb = cb;
+  TG.BackButton.onClick(_backCb);
+  TG.BackButton.show();
+}
+function hideBackBtn() {
+  if (!TG?.BackButton) return;
+  if (_backCb) { TG.BackButton.offClick(_backCb); _backCb = null; }
+  TG.BackButton.hide();
+}
+
+/* ── User data ── */
+function getTgUser() {
+  return TG?.initDataUnsafe?.user || null;
+}
+
+/* ════════════════════════════════════════
+   STORAGE
+════════════════════════════════════════ */
+const STORE_KEY = 'igra_v1';
+
+const DEFAULT = {
+  isPremium: false,
+  trialStart: null,
+  moods: {},        // { 'YYYY-MM-DD': 1-5 }
+  worries: [],      // { id, text, date, resolved }
+  thoughts: [],     // { id, situation, thought, emotions, intensity, challenge, date }
+  streak: { count: 0, last: null, best: 0 },
+  stats: { practicesWeek: 0, worriesCaughtToday: 0, worriesCaughtDate: null },
+  settings: { notifications: true }
+};
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return JSON.parse(JSON.stringify(DEFAULT));
+    return Object.assign(JSON.parse(JSON.stringify(DEFAULT)), JSON.parse(raw));
+  } catch(e) { return JSON.parse(JSON.stringify(DEFAULT)); }
+}
+
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(D)); } catch(e) {}
+}
+
+let D = load();
+
+/* ════════════════════════════════════════
+   DATE UTILS
+════════════════════════════════════════ */
+function today() { return new Date().toISOString().slice(0,10); }
+
+function plural(n, one, few, many) {
+  const m = Math.abs(n) % 100, m2 = m % 10;
+  if (m > 10 && m < 20) return many;
+  if (m2 > 1 && m2 < 5) return few;
+  if (m2 === 1) return one;
+  return many;
+}
+
+function relDate(dateStr) {
+  const t = today();
+  if (dateStr === t) return 'сегодня';
+  const y = new Date(); y.setDate(y.getDate()-1);
+  if (dateStr === y.toISOString().slice(0,10)) return 'вчера';
+  const d = new Date(dateStr);
+  return d.toLocaleDateString('ru-RU', { day:'numeric', month:'short' });
+}
+
+function formatTime(ts) {
+  return new Date(ts).toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
+}
+
+function getLast7() {
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate()-i);
+    days.push({ date: d.toISOString().slice(0,10), dow: d.getDay() });
+  }
+  return days;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ════════════════════════════════════════
+   STREAK
+════════════════════════════════════════ */
+function checkStreak() {
+  const t = today();
+  if (D.streak.last === t) return;
+  const yest = new Date(); yest.setDate(yest.getDate()-1);
+  const yStr = yest.toISOString().slice(0,10);
+  if (D.streak.last === yStr) {
+    D.streak.count++;
+  } else {
+    D.streak.count = 1;
+  }
+  D.streak.last = t;
+  if (D.streak.count > D.streak.best) D.streak.best = D.streak.count;
+  save();
+}
+
+/* ════════════════════════════════════════
+   RENDER — TODAY
+════════════════════════════════════════ */
+function renderTodayStats() {
+  const t = today();
+  const todayThoughts = D.thoughts.filter(th => th.date === t).length;
+
+  // Reset weekly practices if new week
+  const weekStart = new Date(); weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+  const ws = weekStart.toISOString().slice(0,10);
+  if (!D._weekStart || D._weekStart < ws) { D.stats.practicesWeek = 0; D._weekStart = ws; }
+
+  document.getElementById('statStreak').textContent  = D.streak.count;
+  document.getElementById('statPractices').textContent = D.stats.practicesWeek;
+  document.getElementById('statThoughts').textContent  = todayThoughts;
+
+  // Mood dot
+  const todayMood = D.moods[t];
+  document.querySelectorAll('.mood-dot').forEach((el, i) => {
+    el.classList.toggle('active', i + 1 === todayMood);
+  });
+}
+
+function renderRecentThoughts() {
+  const box = document.getElementById('recentThoughts');
+  if (!box) return;
+  const recent = D.thoughts.slice().reverse().slice(0, 2);
+  if (recent.length === 0) {
+    box.innerHTML = '<div class="small" style="color:var(--text-3);text-align:center;padding:8px 0">записей пока нет</div>';
+    return;
+  }
+  box.innerHTML = recent.map(th => `
+    <div class="thought-row">
+      <div class="flex justify-between items-center mb-2">
+        <span class="mono">${relDate(th.date)}, ${formatTime(th.ts)}</span>
+        <span class="tag ${th.emotions[0]==='тревога'?'tag-pink':''}">${esc(th.emotions.join(', '))} · ${th.intensity}/10</span>
+      </div>
+      <div class="body" style="color:var(--text-2)">"${esc(th.thought)}"</div>
+      <div class="mono mt-2" style="color:var(--pink)">✓ оспорена · ${esc(th.distortion||'запись')}</div>
+    </div>`).join('');
+}
+
+/* ════════════════════════════════════════
+   RENDER — WORRY
+════════════════════════════════════════ */
+function renderWorryList() {
+  const list = document.getElementById('worryList');
+  if (!list) return;
+
+  // Reset caught count if new day
+  if (D.stats.worriesCaughtDate !== today()) {
+    D.stats.worriesCaughtToday = 0;
+    D.stats.worriesCaughtDate = today();
+    save();
+  }
+  document.getElementById('worryCaughtCount').textContent = D.stats.worriesCaughtToday;
+
+  const items = D.worries.slice().reverse();
+  if (items.length === 0) {
+    list.innerHTML = '<div class="small" style="color:var(--text-3);padding:10px 0">пока нет тревог</div>';
+    return;
+  }
+  list.innerHTML = items.map(w => `
+    <div class="worry-item">
+      <div class="w-line ${w.resolved?'':'w-line-pink'}" style="margin-top:4px"></div>
+      <div style="flex:1">
+        <div class="body" style="${w.resolved?'text-decoration:line-through;color:var(--text-3)':''}">${esc(w.text)}</div>
+        <div class="mono mt-2" style="${w.resolved?'color:var(--pink)':''}">${w.resolved?'✓ прошло · ':''}${relDate(w.date)}</div>
+      </div>
+      ${!w.resolved?`<button onclick="resolveWorry(${w.id})" style="background:none;border:none;cursor:pointer;color:var(--text-3);font-size:11px;font-family:inherit;padding:4px 6px;letter-spacing:0.04em;transition:color 150ms" onmouseover="this.style.color='var(--pink)'" onmouseout="this.style.color='var(--text-3)'">✓</button>`:''}
+    </div>`).join('');
+}
+
+/* ════════════════════════════════════════
+   RENDER — THOUGHTS HISTORY
+════════════════════════════════════════ */
+function renderThoughtHistory() {
+  const container = document.getElementById('thought-history');
+  if (!container) return;
+  const all = D.thoughts.slice().reverse();
+  const shown = D.isPremium ? all : all.slice(0, 3);
+  if (shown.length === 0) {
+    container.innerHTML = '<div class="small" style="color:var(--text-3);text-align:center;padding:16px 0">записей пока нет</div>';
+    return;
+  }
+  container.innerHTML = `<div class="card">` + shown.map(th => `
+    <div class="thought-row">
+      <div class="flex justify-between items-center mb-2">
+        <span class="mono">${relDate(th.date)}, ${formatTime(th.ts)}</span>
+        <span class="tag ${th.emotions[0]==='тревога'?'tag-pink':''}">${esc(th.emotions.join(', '))} · ${th.intensity}/10</span>
+      </div>
+      <div class="body" style="color:var(--text-2)">"${esc(th.thought)}"</div>
+      <div class="mono mt-2" ${th.distortion?'style="color:var(--pink)"':''}>${th.distortion?`✓ ${esc(th.distortion)} · оспорена`:'⏳ не оспорена'}</div>
+    </div>`).join('') + `</div>` +
+    (!D.isPremium && all.length > 3 ? `<div class="small" style="text-align:center;color:var(--text-3);margin-top:10px">+${all.length-3} записей · <span style="color:var(--pink);cursor:pointer" onclick="openPaywall()">открыть в премиум</span></div>` : '');
+}
+
+/* ════════════════════════════════════════
+   RENDER — PROGRESS
+════════════════════════════════════════ */
+function renderProgress() {
+  // Streak tag
+  const stEl = document.getElementById('streakTagProgress');
+  if (stEl) stEl.textContent = D.streak.count + ' ' + plural(D.streak.count, 'день','дня','дней');
+
+  // Streak week
+  const weekEl = document.getElementById('streakWeek');
+  if (weekEl) {
+    const days7 = getLast7();
+    const DOW_RU = ['вс','пн','вт','ср','чт','пт','сб'];
+    weekEl.innerHTML = days7.map(({date,dow}) => {
+      const hasMood = !!D.moods[date];
+      const isToday = date === today();
+      const cls = isToday ? 'today' : hasMood ? 'done' : '';
+      return `<div class="week-day ${cls}">${DOW_RU[dow]}</div>`;
+    }).join('');
+  }
+
+  // Streak best
+  const bestEl = document.getElementById('streakBest');
+  if (bestEl) bestEl.textContent = `лучшая серия: ${D.streak.best} дней`;
+
+  // All-time stats
+  const t = today();
+  const todayWorries = D.worries.filter(w => w.date === t).length;
+  const els = { 'allStat0': D.thoughts.length, 'allStat1': D.stats.practicesWeek,
+                'allStat2': D.worries.length, 'allStat3': D.streak.best };
+  Object.entries(els).forEach(([id,val]) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  });
+
+  // Mood chart
+  renderMoodChart();
+}
+
+function renderMoodChart() {
+  const wrap = document.querySelector('#gate-chart .chart-wrap');
+  if (!wrap) return;
+  const days7 = getLast7();
+  const DOW_RU = ['вс','пн','вт','ср','чт','пт','сб'];
+  wrap.innerHTML = days7.map(({date, dow}) => {
+    const m = D.moods[date];
+    const h = m ? Math.round(20 + (m/5)*60) : 8;
+    const color = !m ? 'var(--border)' : m<=2 ? 'var(--pink)' : m===3 ? 'var(--text-3)' : 'var(--text-2)';
+    return `<div class="chart-col"><div class="chart-bar" style="height:${h}%;background:${color}"></div><div class="chart-day">${DOW_RU[dow]}</div></div>`;
+  }).join('');
+
+  // Average
+  const moodVals = days7.map(d=>D.moods[d.date]).filter(Boolean);
+  const avg = moodVals.length ? (moodVals.reduce((a,b)=>a+b,0)/moodVals.length).toFixed(1) : '—';
+  const avgEl = document.querySelector('#gate-chart .flex.justify-between .mono');
+  if (avgEl) avgEl.textContent = `среднее: ${avg}/5`;
+}
+
+/* ════════════════════════════════════════
+   SUBSCRIPTION
+════════════════════════════════════════ */
+const GATES = ['gate-flexlevel','gate-insight','gate-compassion','gate-pmr','gate-gratitude','gate-chart','gate-weekly-insight','gate-alltime'];
+
+function applySubscriptionUI() {
+  if (!D.isPremium) return;
+  GATES.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.classList.add('unlocked'); el.style.paddingBottom = ''; }
+  });
+  document.getElementById('premiumBanner').style.display = 'none';
+  document.getElementById('premiumActiveBar').style.display = 'flex';
+  document.getElementById('settingsFreeTier').style.display = 'none';
+  document.getElementById('settingsPremiumTier').style.display = 'block';
+  document.getElementById('settingsSubBadge').style.display = 'flex';
+}
+
+function activateSubscription() {
+  D.isPremium = true;
+  D.trialStart = today();
+  save();
+  applySubscriptionUI();
+  renderThoughtHistory();
+}
+
+/* ── PAYWALL ── */
+function openPaywall()  {
+  document.getElementById('paywallOverlay').classList.add('open');
+  hImpact('light');
+  showBackBtn(closePaywall);
+}
+function closePaywall() {
+  document.getElementById('paywallOverlay').classList.remove('open');
+  hideBackBtn();
+}
+
+/* ── TELEGRAM PAYMENT ── */
+function startPayment() {
+  const btn = document.getElementById('payBtn');
+  btn.textContent = 'подключаемся...';
+  btn.disabled = true;
+  setMainBtnLoading(true);
+  hImpact('medium');
+  const tg = window.Telegram?.WebApp;
+  if (tg?.openInvoice) {
+    // Production:
+    // fetch('/api/create-invoice').then(r=>r.json()).then(({url})=>tg.openInvoice(url, handlePaymentResult));
+    setTimeout(() => handlePaymentResult('paid'), 1200);
+  } else {
+    setTimeout(() => handlePaymentResult('paid'), 1200);
+  }
+}
+
+function handlePaymentResult(status) {
+  const btn = document.getElementById('payBtn');
+  if (status === 'paid') {
+    setMainBtnLoading(false);
+    hSuccess();
+    btn.textContent = '✓ доступ открыт';
+    btn.style.cssText = 'background:#2D7A4A;border-color:#2D7A4A;color:white';
+    setTimeout(() => {
+      closePaywall();
+      activateSubscription();
+      btn.textContent = 'начать бесплатный период';
+      btn.style.cssText = '';
+      btn.disabled = false;
+    }, 900);
+  } else {
+    btn.textContent = 'начать бесплатный период';
+    btn.disabled = false;
+  }
+}
+
+/* ── SETTINGS ── */
+function openSettings()  {
+  document.getElementById('settingsOverlay').classList.add('open');
+  hImpact('light');
+  showBackBtn(closeSettings);
+}
+function closeSettings() {
+  document.getElementById('settingsOverlay').classList.remove('open');
+  hideBackBtn();
+}
+function toggleNotif() {
+  const t = document.getElementById('notifToggle');
+  t.classList.toggle('on');
+  D.settings.notifications = t.classList.contains('on');
+  save();
+}
+
+/* ════════════════════════════════════════
+   MOOD
+════════════════════════════════════════ */
+function setMood(el, value) {
+  document.querySelectorAll('.mood-dot').forEach(d => d.classList.remove('active'));
+  el.classList.add('active');
+  D.moods[today()] = value;
+  save();
+  hSelect();
+  renderTodayStats();
+  renderProgress();
+}
+
+/* ════════════════════════════════════════
+   WORRY
+════════════════════════════════════════ */
+function addWorry() {
+  const ta = document.getElementById('worryInput');
+  const text = ta.value.trim();
+  if (!text) return;
+  const id = Date.now();
+  D.worries.push({ id, text, date: today(), resolved: false });
+  D.stats.worriesCaughtToday++;
+  D.stats.worriesCaughtDate = today();
+  save();
+  ta.value = '';
+  hImpact('light');
+  renderWorryList();
+  renderTodayStats();
+}
+
+function resolveWorry(id) {
+  const w = D.worries.find(w => w.id === id);
+  if (w) { w.resolved = true; save(); hSuccess(); renderWorryList(); }
+}
+
+/* ════════════════════════════════════════
+   THOUGHTS (ABC)
+════════════════════════════════════════ */
+function saveThought() {
+  const situation = document.getElementById('abcA').value.trim();
+  const thought    = document.getElementById('abcB').value.trim();
+  const challenge  = document.getElementById('abcD').value.trim();
+
+  if (!situation && !thought) return;
+
+  const emotions = [...document.querySelectorAll('.emotion-pill.active')].map(p => p.textContent.trim()).filter(e => e !== '+ своя');
+  if (!emotions.length) emotions.push('не указано');
+
+  D.thoughts.push({
+    id: Date.now(), ts: Date.now(),
+    date: today(),
+    situation, thought, challenge,
+    emotions, intensity: 5,
+    distortion: challenge ? 'запись' : null
+  });
+  save();
+
+  // Clear form
+  ['abcA','abcB','abcD'].forEach(id => { document.getElementById(id).value = ''; });
+  document.querySelectorAll('.emotion-pill').forEach(p => p.classList.remove('active'));
+
+  renderTodayStats();
+  renderRecentThoughts();
+  renderThoughtHistory();
+
+  hSuccess();
+  // Flash save button
+  const btn = document.querySelector('#thought-new .btn-pink');
+  const orig = btn.textContent;
+  btn.textContent = '✓ сохранено';
+  btn.style.background = '#2D7A4A';
+  btn.style.borderColor = '#2D7A4A';
+  setTimeout(() => { btn.textContent = orig; btn.style.background = ''; btn.style.borderColor = ''; }, 1500);
+}
+
+/* ════════════════════════════════════════
+   NAV
+════════════════════════════════════════ */
+const screens = ['s-today','s-worry','s-thoughts','s-practices','s-progress'];
+const navMap = {'s-today':'nav-today','s-worry':'nav-worry','s-thoughts':'nav-thoughts','s-practices':'nav-practices','s-progress':'nav-progress'};
+
+function switchTab(id) {
+  screens.forEach(s => document.getElementById(s).classList.toggle('active', s === id));
+  Object.entries(navMap).forEach(([s,n]) => document.getElementById(n).classList.toggle('active', s === id));
+  document.querySelector('.scroll').scrollTo({top:0,behavior:'smooth'});
+  hSelect();
+  hideMainBtn();
+  if (id === 's-progress') renderProgress();
+  if (id === 's-worry')    renderWorryList();
+  if (id === 's-thoughts') { renderThoughtHistory(); setupThoughtMainBtn(); }
+}
+
+/* ── MainButton for thought form ── */
+function setupThoughtMainBtn() {
+  const anyField = () => {
+    return document.getElementById('abcA')?.value.trim() ||
+           document.getElementById('abcB')?.value.trim();
+  };
+  // Watch for input to show/hide MainButton
+  ['abcA','abcB','abcD'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', () => {
+      if (anyField()) showMainBtn('сохранить запись', saveThought);
+      else hideMainBtn();
+    });
+  });
+}
+
+/* ── THOUGHT TABS ── */
+function switchThoughtTab(t) {
+  const isNew = t === 'new';
+  document.getElementById('thought-new').style.display     = isNew ? 'block' : 'none';
+  document.getElementById('thought-history').style.display = isNew ? 'none' : 'block';
+  document.getElementById('tab-new').className      = 'tab-btn' + (isNew ? ' active' : '');
+  document.getElementById('tab-history').className  = 'tab-btn' + (isNew ? '' : ' active');
+  if (!isNew) renderThoughtHistory();
+}
+
+/* ════════════════════════════════════════
+   TIMER
+════════════════════════════════════════ */
+let running = false, sec = 900, total = 900, iv = null;
+function toggleTimer() {
+  if (running) {
+    clearInterval(iv);
+    document.getElementById('timerBtn').textContent = 'продолжить';
+    hImpact('medium');
+  } else {
+    iv = setInterval(tick, 1000);
+    document.getElementById('timerBtn').textContent = 'пауза';
+    hImpact('medium');
+  }
+  running = !running;
+}
+function resetTimer() {
+  clearInterval(iv); running = false; sec = total;
+  document.getElementById('timerBtn').textContent = 'начать';
+  document.getElementById('timerDisplay').textContent = '15:00';
+  document.getElementById('timerProgress').style.strokeDashoffset = 2*Math.PI*60;
+}
+function tick() {
+  if (sec <= 0) {
+    clearInterval(iv); running = false;
+    document.getElementById('timerBtn').textContent = 'начать';
+    D.stats.practicesWeek++;
+    save();
+    hSuccess();
+    renderTodayStats();
+    return;
+  }
+  sec--;
+  const m = Math.floor(sec/60), s = sec%60;
+  document.getElementById('timerDisplay').textContent = String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+  const c = 2*Math.PI*60;
+  document.getElementById('timerProgress').style.strokeDasharray  = c;
+  document.getElementById('timerProgress').style.strokeDashoffset = c*(sec/total);
+}
+
+/* ════════════════════════════════════════
+   BREATHING
+════════════════════════════════════════ */
+const phases = ['вдох...','задержка','выдох...','задержка'];
+let pi = 0, bi = null, bs = 0, bsi = null;
+function openBreathing() {
+  document.getElementById('breathingOverlay').classList.add('open');
+  hImpact('light');
+  showBackBtn(closeBreathing);
+  pi = 0; bs = 0;
+  document.getElementById('breathPhase').textContent = phases[0];
+  document.getElementById('breathCount').textContent = '1 / 4 секунды';
+  bi  = setInterval(() => { pi=(pi+1)%4; document.getElementById('breathPhase').textContent=phases[pi]; bs=0; }, 4000);
+  bsi = setInterval(() => { bs++; if(bs<=4) document.getElementById('breathCount').textContent=bs+' / 4 секунды'; }, 1000);
+}
+function closeBreathing() {
+  document.getElementById('breathingOverlay').classList.remove('open');
+  clearInterval(bi); clearInterval(bsi);
+  D.stats.practicesWeek++;
+  save();
+  hSuccess();
+  hideBackBtn();
+  renderTodayStats();
+}
+
+/* ════════════════════════════════════════
+   GROUNDING
+════════════════════════════════════════ */
+function openGrounding()  {
+  document.getElementById('groundingOverlay').classList.add('open');
+  hImpact('light');
+  showBackBtn(closeGrounding);
+}
+function closeGrounding() {
+  document.getElementById('groundingOverlay').classList.remove('open');
+  D.stats.practicesWeek++;
+  save();
+  hSuccess();
+  hideBackBtn();
+  renderTodayStats();
+}
+function toggleGround(el) {
+  const check = el.querySelector('.g-check');
+  const done = check.textContent === '✓';
+  check.textContent = done ? '' : '✓';
+  check.style.background  = done ? '' : 'var(--pink)';
+  check.style.borderColor = done ? 'var(--border)' : 'var(--pink)';
+  check.style.color = 'white';
+  el.style.borderColor = done ? 'var(--border)' : 'var(--pink-line)';
+  el.style.background  = done ? '' : 'var(--pink-glow)';
+}
+
+/* ════════════════════════════════════════
+   INIT
+════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  // 1. Telegram WebApp init (theme, expand, events) — must be first
+  tgInit();
+
+  // 2. Dynamic topbar date
+  const now = new Date();
+  const DAYS_RU = ['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
+  const dd = String(now.getDate()).padStart(2,'0');
+  const mm = String(now.getMonth()+1).padStart(2,'0');
+  const yyyy = now.getFullYear();
+  const dateEl = document.getElementById('topbarDate');
+  if (dateEl) dateEl.textContent = `${dd}.${mm}.${yyyy} / ${DAYS_RU[now.getDay()]}`;
+
+  // 3. Dynamic greeting based on time of day
+  const hour = now.getHours();
+  const greetWord = hour < 12 ? 'доброе утро' : hour < 18 ? 'добрый день' : 'добрый вечер';
+  const greetEl = document.getElementById('greetingSup');
+  if (greetEl) {
+    const user = getTgUser();
+    greetEl.textContent = user?.first_name ? `${greetWord}, ${user.first_name.toLowerCase()}` : greetWord;
+  }
+
+  // 4. TG user name in settings
+  const user = getTgUser();
+  if (user) {
+    const row = document.getElementById('settingsUserRow');
+    const nameEl = document.getElementById('settingsUserName');
+    if (row) row.style.display = '';
+    if (nameEl) nameEl.textContent = user.username ? `@${user.username}` : user.first_name;
+  }
+
+  checkStreak();
+  applySubscriptionUI();
+  renderTodayStats();
+  renderRecentThoughts();
+  renderWorryList();
+
+  // Top streak label
+  const tsv = document.getElementById('topStreakVal');
+  if (tsv) tsv.textContent = D.streak.count + ' ' + plural(D.streak.count,'день','дня','дней');
+
+  // Notification toggle initial state
+  const notifToggle = document.getElementById('notifToggle');
+  if (notifToggle) notifToggle.classList.toggle('on', D.settings.notifications !== false);
+
+  // Emotion pills
+  document.querySelectorAll('.emotion-pill').forEach(p => {
+    p.addEventListener('click', () => p.classList.toggle('active'));
+  });
+
+  // Show onboarding if first launch
+  if (!D.onboardingDone) {
+    setTimeout(showOnboarding, 120);
+  }
+});
+
+/* ════════════════════════════════════════
+   ONBOARDING
+════════════════════════════════════════ */
+let obStep = 0;
+const OB_TOTAL = 4;
+let selectedTime = '21:00';
+let selectedGoals = ['тревога'];
+
+function showOnboarding() {
+  const ob = document.getElementById('onboarding');
+  ob.classList.remove('hidden');
+  updateObDots();
+  updateObFooter();
+  // Wire MainButton as primary CTA
+  showMainBtn('далее', obNext);
+}
+
+function hideOnboarding() {
+  const ob = document.getElementById('onboarding');
+  ob.style.opacity = '0';
+  ob.style.transform = 'translateY(16px)';
+  setTimeout(() => { ob.classList.add('hidden'); ob.style.opacity = ''; ob.style.transform = ''; }, 300);
+}
+
+function updateObDots() {
+  for (let i = 0; i < OB_TOTAL; i++) {
+    const dot = document.getElementById('dot-' + i);
+    if (!dot) continue;
+    dot.className = 'ob-dot';
+    if (i < obStep) dot.classList.add('done');
+    else if (i === obStep) dot.classList.add('active');
+  }
+}
+
+function updateObFooter() {
+  const btn = document.getElementById('obNextBtn');
+  const skip = document.getElementById('obSkipBtn');
+  const isLast = obStep === OB_TOTAL - 1;
+  btn.textContent = isLast ? 'начать игру' : 'далее';
+  skip.style.display = isLast ? 'none' : 'block';
+  // Keep MainButton in sync
+  showMainBtn(btn.textContent, isLast ? obFinish : obNext);
+}
+
+function obNext() {
+  if (obStep < OB_TOTAL - 1) {
+    document.getElementById('ob-' + obStep).classList.remove('active');
+    obStep++;
+    document.getElementById('ob-' + obStep).classList.add('active');
+    hSelect();
+    updateObDots();
+    updateObFooter();
+  } else {
+    obFinish();
+  }
+}
+
+function obSkip() { obFinish(); }
+
+function obFinish() {
+  D.onboardingDone = true;
+  D.settings.worryTime = selectedTime;
+  D.settings.goals = selectedGoals;
+  save();
+  hSuccess();
+  hideMainBtn();
+  hideOnboarding();
+}
+
+function selectTime(btn, time) {
+  selectedTime = time;
+  document.querySelectorAll('.ob-time-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function toggleGoal(el) {
+  el.classList.toggle('active');
+  selectedGoals = [...document.querySelectorAll('.ob-goal.active')].map(g => g.textContent.trim());
+}
+</script>
+</body>
+</html>
